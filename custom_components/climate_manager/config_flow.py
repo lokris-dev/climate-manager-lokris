@@ -273,8 +273,14 @@ class DelormejClimateOptionsFlow(OptionsFlow):
             )
         # Empty presence_entity (user cleared it) → drop the key so the
         # coordinator falls back to "presence unknown".
-        clean = {k: v for k, v in user_input.items() if v not in (None, "", [])}
-        self.hass.config_entries.async_update_entry(self._entry, data=clean)
+        # Only the presence keys are replaced: entry.data also holds the system
+        # settings (control, season, frost, pre-cooling), which must survive.
+        data = {
+            k: v for k, v in self._entry.data.items()
+            if k not in (CONF_PRESENCE_ENTITY, CONF_PRESENCE_ABSENT_STATES)
+        }
+        data.update({k: v for k, v in user_input.items() if v not in (None, "", [])})
+        self.hass.config_entries.async_update_entry(self._entry, data=data)
         return self.async_create_entry(title="", data=self._entry.options)
 
     # --- paramètres système (pendule + hors-gel) ---
