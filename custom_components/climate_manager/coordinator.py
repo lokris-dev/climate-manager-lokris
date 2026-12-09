@@ -51,6 +51,8 @@ from .const import (
     DEFAULT_SEASON_MODE,
     DEFAULT_SETPOINT_STEP,
     DOMAIN,
+    MASS_CHANGE_MIN_ENTITIES,
+    MASS_CHANGE_WINDOW_SECONDS,
     OVERRIDE_DEBOUNCE_SECONDS,
     POWER_PROFILES,
     SEASON_AUTO_COOL_ABOVE,
@@ -101,6 +103,10 @@ class DelormejClimateCoordinator(DataUpdateCoordinator):
         # old_state (from the first event in a flap burst), the latest new_state,
         # and the asyncio TimerHandle that will fire _resolve_pending_override.
         self._pending_overrides: dict[str, dict[str, Any]] = {}
+        # Dernier changement étranger (hors contexte du module) par split, en
+        # temps de boucle : sert à reconnaître un événement d'équipement
+        # (coupure de courant) qui touche tout le bâtiment en même temps.
+        self._foreign_changes: dict[str, float] = {}
         # Runtime persistence — one Store per entry, keyed by zone_id.
         # The completed cycle history used to be the only persisted payload; now
         # we also persist in-progress state (RUNNING/STABILIZING/COOLDOWN and
@@ -626,6 +632,7 @@ class DelormejClimateCoordinator(DataUpdateCoordinator):
             old_state, new_state
         ):
             return
+        self._foreign_changes[entity_id] = self.hass.loop.time()
         # Debounce: the Daikin BRP integration occasionally emits temperature
         # flaps (X→Y→X) on poll, in two events at the same timestamp. Reacting
         # to the first wrongly trips MANUAL_OVERRIDE_TIMED. Coalesce events per
@@ -670,10 +677,28 @@ class DelormejClimateCoordinator(DataUpdateCoordinator):
             old_state, new_state
         ):
             return
+        if self._is_mass_change():
+            _LOGGER.warning(
+                "%s: %s changé en même temps que d'autres splits (coupure de courant "
+                "ou bus) : pas une prise en main, le module réapplique son intention",
+                zone.config.name,
+                entity_id,
+            )
+            self.hass.async_create_task(self.async_request_refresh())
+            return
         now = utc_now_ts()
         schedule_on = self._active_profile(zone) is not None
         zone.on_external_override(now, schedule_on)
         self.hass.async_create_task(self.async_request_refresh())
+
+    def _is_mass_change(self) -> bool:
+        """Plusieurs splits ont changé ensemble hors du module : équipement, pas humain."""
+        now = self.hass.loop.time()
+        recent = [
+            e for e, ts in self._foreign_changes.items()
+            if now - ts <= MASS_CHANGE_WINDOW_SECONDS
+        ]
+        return len(recent) >= MASS_CHANGE_MIN_ENTITIES
 
     def _cancel_pending_overrides(self) -> None:
         for pending in self._pending_overrides.values():

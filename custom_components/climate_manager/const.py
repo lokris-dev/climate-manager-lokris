@@ -184,6 +184,13 @@ CONTEXT_WINDOW_SECONDS = 30
 # action is invisible.
 OVERRIDE_DEBOUNCE_SECONDS = 2
 
+# Changement simultané sur plusieurs splits sans contexte HA : coupure de
+# courant, retour du bus Modbus ou reboot de la passerelle, jamais une main
+# humaine (incident 2026-12-09 08:30 : coupure secteur, 13 splits repassés en
+# OFF en 50 ms, 9 zones figées en prise en main jusqu'au lendemain).
+MASS_CHANGE_WINDOW_SECONDS = 5
+MASS_CHANGE_MIN_ENTITIES = 3
+
 # Mode boost
 BOOST_DURATION_MIN = 15
 BOOST_OFFSET = 5.0

@@ -163,6 +163,7 @@ def _make_coordinator(hass):
     coord._zones = {}
     coord._unsub_state_listener = None
     coord._pending_overrides = {}
+    coord._foreign_changes = {}
     coord.async_request_refresh = lambda: asyncio.sleep(0)  # type: ignore[method-assign]
     return coord
 
@@ -447,4 +448,48 @@ async def test_split_reconnecting_does_not_trigger_override():
     assert "climate.z1" not in coord._pending_overrides
     await asyncio.sleep(OVERRIDE_DEBOUNCE_SECONDS + 0.2)
     assert z.state.state == ZoneState.RUNNING, "reconnexion ≠ override"
+    await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_power_cut_on_many_splits_is_not_an_override():
+    """2026-12-09 08:30: power cut, every Hitachi split reported OFF at once
+    with no HA context. Nine zones froze in MANUAL_OVERRIDE_TIMED until the
+    next morning. A simultaneous change on several splits is equipment, not a
+    colleague: zones stay RUNNING."""
+    from homeassistant.core import HomeAssistant
+    hass = HomeAssistant("/tmp")
+    coord = _make_coordinator(hass)
+    zones = {}
+    for i in range(4):
+        z = _zone(last_sp=22.5, last_hvac="heat")
+        z.config.zone_id = f"z{i}"
+        z.config.climate_entity = f"climate.z{i}"
+        z.config.climate_entities = [f"climate.z{i}"]
+        z.state.state = ZoneState.RUNNING
+        zones[f"z{i}"] = z
+    coord._zones = zones
+    for i in range(4):
+        coord._on_clim_state_changed(_event(
+            f"climate.z{i}", _st("heat", temperature=22.5), _st("off", temperature=22.5),
+        ))
+    await asyncio.sleep(OVERRIDE_DEBOUNCE_SECONDS + 0.2)
+    assert all(z.state.state == ZoneState.RUNNING for z in zones.values())
+    await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_single_split_change_still_is_an_override():
+    """One colleague switching off their own split is still a prise en main."""
+    from homeassistant.core import HomeAssistant
+    hass = HomeAssistant("/tmp")
+    coord = _make_coordinator(hass)
+    z = _zone(last_sp=22.5, last_hvac="heat")
+    z.state.state = ZoneState.RUNNING
+    coord._zones = {"z1": z}
+    coord._on_clim_state_changed(_event(
+        "climate.z1", _st("heat", temperature=22.5), _st("off", temperature=22.5),
+    ))
+    await asyncio.sleep(OVERRIDE_DEBOUNCE_SECONDS + 0.2)
+    assert z.state.state in (ZoneState.MANUAL_OVERRIDE_TIMED, ZoneState.MANUAL_OVERRIDE_FREE)
     await hass.async_stop()
