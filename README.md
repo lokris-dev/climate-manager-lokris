@@ -185,6 +185,13 @@ pendant l'arrêt, pour reprendre sans attendre le seuil de début de chauffage.
 Si le capteur de pièce devient indisponible pendant l'arrêt, aucune reprise
 n'est demandée. Le boost explicite conserve son fonctionnement prioritaire.
 
+**Coupure de courant ≠ prise en main (v1.4.27).** Le 09/12 à 8h30, une coupure
+de courant a remis les 13 splits à l'arrêt en 50 ms : 9 zones sont passées en
+« Pris en main » jusqu'au lendemain. Désormais, quand au moins 3 splits changent
+en même temps (5 s) sans commande du module, ce n'est pas un collègue : le module
+réapplique ses réglages. Un seul split modifié reste une prise en main. Inclut
+aussi le correctif de l'étape présence, qui ne vide plus les réglages système.
+
 **Carte : état réel des clims (v1.4.26).** La ligne d'état indique ce que font
 les splits (« clim à l'arrêt », « 1/2 clims en marche »…) : « Marche » désigne le
 pilotage de la zone, pas une clim qui souffle (en maintien chauffe, les splits
