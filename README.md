@@ -185,6 +185,12 @@ pendant l'arrêt, pour reprendre sans attendre le seuil de début de chauffage.
 Si le capteur de pièce devient indisponible pendant l'arrêt, aucune reprise
 n'est demandée. Le boost explicite conserve son fonctionnement prioritaire.
 
+**Redémarrage de HA sans coupure de chauffe (v1.4.28).** Le 09/12 à 14:06, le
+premier calcul après un redémarrage est passé avant la relecture des sondes :
+4 zones qui chauffaient ont été coupées, puis bloquées 15 min à l'arrêt. Une
+mesure pièce absente depuis moins de 5 min ne coupe plus la chauffe ; au-delà,
+la coupure de sécurité (pas de chauffe à l'aveugle) s'applique toujours.
+
 **Coupure de courant ≠ prise en main (v1.4.27).** Le 09/12 à 8h30, une coupure
 de courant a remis les 13 splits à l'arrêt en 50 ms : 9 zones sont passées en
 « Pris en main » jusqu'au lendemain. Désormais, quand au moins 3 splits changent
