@@ -57,6 +57,7 @@ from .const import (
     PENDULUM_RELEASE_HARD_OVERSHOOT,
     POWER_PROFILES,
     RATE_LIMIT_SECONDS,
+    ROOM_SENSOR_GRACE_SECONDS,
     SETPOINT_NOOP_DELTA,
     Regime,
     ZoneMode,
@@ -458,6 +459,9 @@ class Zone:
     def __init__(self, config: ZoneConfig, state: ZoneRuntimeState | None = None) -> None:
         self.config = config
         self.state = state or ZoneRuntimeState()
+        # Début de l'absence de mesure pièce (non persisté : au démarrage de HA
+        # les sondes ne sont pas encore relues, ce n'est pas une sonde HS).
+        self._room_missing_since: float | None = None
 
     # --- public entry point ---
 
@@ -1320,9 +1324,15 @@ class Zone:
         if rt is None:
             # Pas de chauffe à l'aveugle : la consigne n'est plus suivie, donc on
             # coupe une fois le minimum allumé écoulé. Jamais de reprise sans mesure.
-            if on and elapsed >= HEAT_MIN_ON_SECONDS:
+            # Une mesure absente depuis moins de ROOM_SENSOR_GRACE_SECONDS (redémarrage
+            # de HA, sondes pas encore relues) ne coupe rien (incident 2026-12-09 14:06).
+            if self._room_missing_since is None:
+                self._room_missing_since = inp.now_ts
+            missing_for = inp.now_ts - self._room_missing_since
+            if on and elapsed >= HEAT_MIN_ON_SECONDS and missing_for >= ROOM_SENSOR_GRACE_SECONDS:
                 on = False
         else:
+            self._room_missing_since = None
             if on and rt >= target and (
                 elapsed >= HEAT_MIN_ON_SECONDS
                 or rt - target >= PENDULUM_RELEASE_HARD_OVERSHOOT

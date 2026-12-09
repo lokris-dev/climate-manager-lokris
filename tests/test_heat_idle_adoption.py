@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.climate_manager.const import (
     HEAT_MIN_ON_SECONDS,
+    ROOM_SENSOR_GRACE_SECONDS,
     ZoneState,
 )
 from custom_components.climate_manager.zone import Zone, ZoneConfig, ZoneInputs
@@ -136,7 +137,10 @@ def test_room_sensor_lost_does_not_leave_heat_running_blind():
     blind = _inp(room_temperature=None)
     # minimum allumé non écoulé : on ne coupe pas encore
     assert zone.tick(replace(blind, now_ts=NOW + HEAT_MIN_ON_SECONDS - 120)) == []
-    # écoulé : plus de chauffe à l'aveugle
-    cmds = zone.tick(replace(blind, now_ts=NOW + HEAT_MIN_ON_SECONDS))
+    # écoulé, et sonde absente depuis plus que la marge de redémarrage :
+    # plus de chauffe à l'aveugle
+    cmds = zone.tick(replace(
+        blind, now_ts=NOW + HEAT_MIN_ON_SECONDS - 120 + ROOM_SENSOR_GRACE_SECONDS,
+    ))
     assert ("set_hvac_mode", "off") in _services(cmds)
     assert zone.state.heat_output_on is False

@@ -8,6 +8,7 @@ import pytest
 from custom_components.climate_manager.const import (
     HEAT_MIN_OFF_SECONDS,
     HEAT_MIN_ON_SECONDS,
+    ROOM_SENSOR_GRACE_SECONDS,
     Regime,
     ZoneState,
 )
@@ -267,3 +268,25 @@ def test_gather_inputs_preserves_each_split_mode_and_setpoint():
     assert inp.clim_hvac_by_entity == {SPLITS[0]: "off", SPLITS[1]: "heat"}
     assert inp.clim_setpoint_by_entity == {SPLITS[0]: 23.0, SPLITS[1]: 30.0}
     assert _hvac(zone.tick(inp)) == ["off"]
+
+
+def test_room_sensor_not_yet_read_after_restart_keeps_heating():
+    """2026-12-09 14:06: first tick after an HA restart ran before the room
+    sensors were read; four heating zones were cut and blocked 15 min off."""
+    zone = _zone()
+    zone.state.heat_output_on = True
+    zone.state.heat_output_since_ts = NOW - 3 * HEAT_MIN_ON_SECONDS
+    restored = Zone(zone.config, ZoneRuntimeState.from_dict(zone.state.to_dict()))
+    assert _hvac(restored.tick(_inp(room_temperature=None))) == []
+    assert restored.state.heat_output_on is True
+    assert _hvac(restored.tick(_inp(now_ts=NOW + 30, room_temperature=20.5))) == []
+    assert restored.state.heat_output_on is True
+
+
+def test_room_sensor_missing_for_long_still_cuts_heat():
+    zone = _zone()
+    zone.state.heat_output_on = True
+    zone.state.heat_output_since_ts = NOW - 3 * HEAT_MIN_ON_SECONDS
+    assert _hvac(zone.tick(_inp(room_temperature=None))) == []
+    cmds = zone.tick(_inp(now_ts=NOW + ROOM_SENSOR_GRACE_SECONDS, room_temperature=None))
+    assert _hvac(cmds) == ["off"]

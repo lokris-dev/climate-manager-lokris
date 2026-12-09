@@ -319,6 +319,8 @@ PENDULUM_RELEASE_HARD_OVERSHOOT = 1.0
 # explicites (fenêtre, alarme, zone OFF) restent également immédiates.
 HEAT_MIN_ON_SECONDS = 15 * 60
 HEAT_MIN_OFF_SECONDS = 15 * 60
+# Mesure pièce absente : délai avant de couper une chauffe (redémarrage de HA).
+ROOM_SENSOR_GRACE_SECONDS = 5 * 60
 HEAT_APPROACH_BAND = 2.0
 HEAT_APPROACH_HEADROOM = 1.0
 
